@@ -1685,38 +1685,48 @@ kbd {
 
 @media (max-width: 900px) {
   :root {
-    --topbar-h: 52px;
+    --topbar-h: 50px;
     --sidebar-w: min(86vw, 336px);
   }
 
-  .mobile-only { display: inline-flex !important; }
+  html, body { max-width: 100vw; overflow-x: hidden; }
+  .mobile-only { display: inline-flex !important; flex-shrink: 0; }
 
   .topbar {
+    width: 100%;
+    max-width: 100vw;
+    overflow: hidden;
     padding: 0 8px;
     padding-top: env(safe-area-inset-top, 0px);
     height: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
-    gap: 6px;
+    gap: 5px;
   }
-  .topbar-left, .topbar-right { gap: 6px; }
-  .brand-btn { padding: 3px 4px; gap: 5px; }
+  .topbar-left { gap: 5px; flex: 1 1 0; min-width: 0; overflow: hidden; }
+  .topbar-right { gap: 4px; flex: 0 0 auto; }
+  .brand-btn { padding: 2px 3px; gap: 4px; flex-shrink: 0; }
   .brand-tag { display: none; }
-  .brand-title { font-size: 16px; letter-spacing: 0.05em; }
+  .brand-title { font-size: 13.5px; letter-spacing: 0.04em; white-space: nowrap; }
 
-  .map-switcher-wrap { flex: 1 1 auto; min-width: 0; max-width: 155px; }
+  .map-switcher-wrap { flex: 1 1 0; min-width: 78px; max-width: 135px; }
   .map-select {
     width: 100%;
-    padding: 6px 22px 6px 8px;
-    font-size: 12.5px;
+    min-width: 0;
+    padding: 5px 20px 5px 7px;
+    font-size: 12px;
     text-overflow: ellipsis;
   }
 
   #api-status-pill { display: none; }
   .btn-txt-m { display: none; }
-  .btn-ico-m { display: inline; font-size: 14px; }
-  .topbar-btn { padding: 6px 9px; min-width: 34px; min-height: 34px; }
+  .btn-ico-m { display: inline; font-size: 13px; }
+  .topbar-btn { padding: 5px 7px; min-width: 30px; min-height: 32px; font-size: 12px; }
+  .icon-btn { width: 30px; height: 30px; font-size: 14px; }
 
   /* Prevent iOS Safari auto-zoom when focusing inputs */
   .t-input, .t-input.sm, select.t-input { font-size: 16px; }
+  .hub-hero, .hub-hero-copy, .hub-toolbar, .hub-grid, .map-card { min-width: 0; max-width: 100%; }
+  .hub-tier-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; width: 100%; }
+  .hub-tier-pills .pill-btn { padding: 7px 4px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* Quest Sidebar slides over the map on mobile */
   .quest-sidebar {
@@ -3869,11 +3879,42 @@ let mapsConfigCache = null;
 let fallbackDataCache = null;
 let objectiveGpsCache = null;
 
-async function loadMapsConfig() { if (!mapsConfigCache) mapsConfigCache = window.__SAM_EFT_BUNDLE__.mapsConfig; return mapsConfigCache; }
+async function loadMapsConfig() {
+  if (mapsConfigCache) return mapsConfigCache;
+  if (window.__SAM_EFT_BUNDLE__?.mapsConfig) {
+    mapsConfigCache = window.__SAM_EFT_BUNDLE__.mapsConfig;
+    return mapsConfigCache;
+  }
+  const res = await fetch("data/maps-config.json");
+  if (!res.ok) throw new Error(`Failed to load maps-config.json (${res.status})`);
+  mapsConfigCache = await res.json();
+  return mapsConfigCache;
+}
 
-async function loadLocalFallback() { if (!fallbackDataCache) fallbackDataCache = window.__SAM_EFT_BUNDLE__.fallbackData; return fallbackDataCache; }
+async function loadLocalFallback() {
+  if (fallbackDataCache) return fallbackDataCache;
+  if (window.__SAM_EFT_BUNDLE__?.fallbackData) {
+    fallbackDataCache = window.__SAM_EFT_BUNDLE__.fallbackData;
+    return fallbackDataCache;
+  }
+  const res = await fetch("data/fallback-data.json");
+  if (!res.ok) throw new Error(`Failed to load fallback-data.json (${res.status})`);
+  fallbackDataCache = await res.json();
+  return fallbackDataCache;
+}
 
-async function loadObjectiveGps() { if (!objectiveGpsCache) objectiveGpsCache = window.__SAM_EFT_BUNDLE__.objectiveGps || {}; return objectiveGpsCache; }
+async function loadObjectiveGps() {
+  if (objectiveGpsCache) return objectiveGpsCache;
+  if (window.__SAM_EFT_BUNDLE__?.objectiveGps) {
+    objectiveGpsCache = window.__SAM_EFT_BUNDLE__.objectiveGps;
+    return objectiveGpsCache;
+  }
+  try {
+    const res = await fetch("data/objective-gps.json");
+    if (res.ok) {
+      objectiveGpsCache = await res.json();
+      return objectiveGpsCache;
+    }
   } catch {
     // Non-fatal
   }
@@ -4781,8 +4822,14 @@ class TarkovMapEngine {
     if (mapCfg.svgFile) {
       try {
         let svgText = svgTextCache.get(mapCfg.svgFile);
+        if (!svgText && window.__SAM_EFT_BUNDLE__?.svgs?.[mapCfg.svgFile]) {
+          svgText = window.__SAM_EFT_BUNDLE__.svgs[mapCfg.svgFile];
+          svgTextCache.set(mapCfg.svgFile, svgText);
+        }
         if (!svgText) {
-          svgText = window.__SAM_EFT_BUNDLE__.svgs[mapCfg.svgFile]; if (!svgText) throw new Error("Missing bundled SVG " + mapCfg.svgFile);
+          const res = await fetch(mapCfg.svgFile);
+          if (!res.ok) throw new Error(`Failed to fetch ${mapCfg.svgFile}`);
+          svgText = await res.text();
           svgTextCache.set(mapCfg.svgFile, svgText);
         }
         const parsed = new DOMParser().parseFromString(svgText, "image/svg+xml");
